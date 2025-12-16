@@ -10,9 +10,9 @@ interface NotificationToastProps {
 }
 
 const THEME_COLORS = {
-  blue: { primary: '#3b82f6', secondary: '#8b5cf6' },
-  green: { primary: '#10b981', secondary: '#059669' },
-  sunset: { primary: '#f59e0b', secondary: '#ef4444' }
+  blue: { primary: '#3b82f6', secondary: '#8b5cf6', light: '#dbeafe' },
+  green: { primary: '#10b981', secondary: '#059669', light: '#d1fae5' },
+  sunset: { primary: '#f59e0b', secondary: '#ef4444', light: '#fef3c7' }
 };
 
 export function NotificationToast({ activity, user, onDismiss, onMarkDone, theme }: NotificationToastProps) {

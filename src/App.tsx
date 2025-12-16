@@ -1,4 +1,15 @@
 import { useState, useEffect } from 'react';
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  deleteDoc,
+  where,
+  writeBatch
+} from 'firebase/firestore';
 import { Navigation } from './components/Navigation';
 import { HomeView } from './components/HomeView';
 import { UsersView } from './components/UsersView';
@@ -6,6 +17,7 @@ import { AdminView } from './components/AdminView';
 import { UserDetailView } from './components/UserDetailView';
 import { NotificationToast } from './components/NotificationToast';
 import { LoginView } from './components/LoginView';
+import { db } from './firebase';
 
 export interface User {
   id: string;
@@ -32,6 +44,7 @@ export interface ActivityStatus {
   activityId: string;
   date: string;
   status: 'done' | 'not-done' | null;
+  userId?: string;
 }
 
 export interface AuthUser {
@@ -43,6 +56,11 @@ export type Theme = 'blue' | 'green' | 'sunset';
 
 type View = 'home' | 'users' | 'admin' | 'user-detail';
 
+const newId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -50,71 +68,118 @@ export default function App() {
   const [currentView, setCurrentView] = useState<View>('home');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  
-  const [users, setUsers] = useState<User[]>([
-    { id: '1', initials: 'N.N', fullName: 'Nicklas', allergies: 'Laktosintolerant, Pollen', medicationTimes: '10:00, 15:00' },
-    { id: '2', initials: 'A', fullName: 'Anna' },
-    { id: '3', initials: 'MHA', fullName: 'Maria Andersson' }
-  ]);
-  
-  const [activities, setActivities] = useState<Activity[]>([
-    { id: '1', userId: '1', title: 'Vattengympa', time: '10:00', weekdays: [1, 3], instructions: 'Gå fram till Nicklas dörr, knacka en gång. Säg "Dags för vattengympa". Hjälp Nicklas med att ta på sig badkläder och ta med handduk.', isRecurring: true, reminderMinutesBefore: 30 },
-    { id: '2', userId: '1', title: 'Städning', time: '14:00', weekdays: [1, 2, 3, 4, 5], instructions: 'Städa Nicklas rum. Börja med att dammsuga golvet, torka av ytor, bädda sängen och tömma papperskorgen.', isRecurring: true, reminderMinutesBefore: 15 },
-    { id: '3', userId: '2', title: 'Medicinering', time: '09:00', weekdays: [1, 2, 3, 4, 5, 6, 0], instructions: 'Ge Anna morgonmedicin enligt doseringsschema. Kontrollera att Anna tar alla tabletter. Dokumentera i medicinjournalen.', isRecurring: true, reminderMinutesBefore: 10 },
-    { id: '4', userId: '3', title: 'Promenad', time: '15:00', weekdays: [1, 3, 5], instructions: 'Gå en promenad med Maria i 30 minuter. Ta med mobiltelefon och nyckel. Maria behöver hjälp med jackan.', isRecurring: true, reminderMinutesBefore: 15 }
-  ]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
 
   const [activityStatuses, setActivityStatuses] = useState<ActivityStatus[]>([]);
   const [notifications, setNotifications] = useState<Activity[]>([]);
 
+  // Real-time sync from Firestore
+  useEffect(() => {
+    const unsubUsers = onSnapshot(collection(db, 'users'), snapshot => {
+      setUsers(
+        snapshot.docs.map(doc => {
+          const data = doc.data() as User;
+          return { ...data, id: data.id || doc.id };
+        })
+      );
+    });
+    const unsubActivities = onSnapshot(collection(db, 'activities'), snapshot => {
+      setActivities(
+        snapshot.docs.map(doc => {
+          const data = doc.data() as Activity;
+          return { ...data, id: data.id || doc.id };
+        })
+      );
+    });
+    const unsubStatuses = onSnapshot(collection(db, 'activityStatuses'), snapshot => {
+      setActivityStatuses(
+        snapshot.docs.map(doc => {
+          const data = doc.data() as ActivityStatus;
+          return { ...data, activityId: data.activityId || doc.id };
+        })
+      );
+    });
+
+    return () => {
+      unsubUsers();
+      unsubActivities();
+      unsubStatuses();
+    };
+  }, []);
+
   const addUser = (user: User) => {
-    setUsers([...users, user]);
+    const id = user.id || newId();
+    const payload = { ...user, id };
+    setUsers(prev => [...prev.filter(u => u.id !== id), payload]);
+    setDoc(doc(db, 'users', id), payload).catch(console.error);
   };
 
   const updateUser = (updatedUser: User) => {
-    setUsers(users.map(u => u.id === updatedUser.id ? updatedUser : u));
+    setDoc(doc(db, 'users', updatedUser.id), updatedUser, { merge: true }).catch(console.error);
   };
 
-  const deleteUser = (userId: string) => {
-    setUsers(users.filter(u => u.id !== userId));
-    setActivities(activities.filter(a => a.userId !== userId));
-    if (selectedUserId === userId) {
-      setCurrentView('users');
-      setSelectedUserId(null);
+  const deleteUser = async (userId: string) => {
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'users', userId));
+
+      const userActivities = await getDocs(query(collection(db, 'activities'), where('userId', '==', userId)));
+      userActivities.forEach(a => batch.delete(doc(db, 'activities', a.id)));
+
+      const userStatuses = await getDocs(query(collection(db, 'activityStatuses'), where('userId', '==', userId)));
+      userStatuses.forEach(s => batch.delete(doc(db, 'activityStatuses', s.id)));
+
+      await batch.commit();
+
+      if (selectedUserId === userId) {
+        setCurrentView('users');
+        setSelectedUserId(null);
+      }
+    } catch (err) {
+      console.error('Failed to delete user', err);
     }
   };
 
   const addActivity = (activity: Activity) => {
-    setActivities([...activities, activity]);
+    const id = activity.id || newId();
+    const payload = { ...activity, id };
+    setActivities(prev => [...prev.filter(a => a.id !== id), payload]);
+    setDoc(doc(db, 'activities', id), payload).catch(console.error);
   };
 
   const updateActivity = (updatedActivity: Activity) => {
-    setActivities(activities.map(a => a.id === updatedActivity.id ? updatedActivity : a));
+    setDoc(doc(db, 'activities', updatedActivity.id), updatedActivity, { merge: true }).catch(console.error);
   };
 
-  const deleteActivity = (activityId: string) => {
-    setActivities(activities.filter(a => a.id !== activityId));
+  const deleteActivity = async (activityId: string) => {
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'activities', activityId));
+      const relatedStatuses = await getDocs(query(collection(db, 'activityStatuses'), where('activityId', '==', activityId)));
+      relatedStatuses.forEach(s => batch.delete(doc(db, 'activityStatuses', s.id)));
+      await batch.commit();
+    } catch (err) {
+      console.error('Failed to delete activity', err);
+    }
   };
 
   const updateActivityStatus = (activityId: string, date: string, status: 'done' | 'not-done') => {
-    const existingIndex = activityStatuses.findIndex(
-      s => s.activityId === activityId && s.date === date
-    );
+    const statusId = `${activityId}_${date}`;
+    const existing = activityStatuses.find(s => s.activityId === activityId && s.date === date);
+    const activity = activities.find(a => a.id === activityId);
+    const userId = activity?.userId;
 
-    if (existingIndex !== -1) {
-      const currentStatus = activityStatuses[existingIndex].status;
-      
-      if (currentStatus === status) {
-        const updated = activityStatuses.filter((_, index) => index !== existingIndex);
-        setActivityStatuses(updated);
-      } else {
-        const updated = [...activityStatuses];
-        updated[existingIndex] = { activityId, date, status };
-        setActivityStatuses(updated);
-      }
-    } else {
-      setActivityStatuses([...activityStatuses, { activityId, date, status }]);
+    if (existing && existing.status === status) {
+      deleteDoc(doc(db, 'activityStatuses', statusId)).catch(console.error);
+      return;
     }
+
+    setDoc(
+      doc(db, 'activityStatuses', statusId),
+      { activityId, date, status, userId },
+      { merge: true }
+    ).catch(console.error);
   };
 
   const getActivityStatus = (activityId: string, date: string): 'done' | 'not-done' | null => {
@@ -153,33 +218,6 @@ export default function App() {
   const dismissNotification = (activityId: string) => {
     setNotifications(notifications.filter(n => n.id !== activityId));
   };
-
-  // Clean up old one-time activities
-  useEffect(() => {
-    const cleanupOldActivities = () => {
-      const today = new Date().toISOString().split('T')[0];
-      const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-      
-      setActivities(prevActivities => 
-        prevActivities.filter(activity => {
-          // Keep all recurring activities
-          if (activity.isRecurring) return true;
-          
-          // Remove one-time activities that are in the past
-          if (activity.specificDate && activity.specificDate < yesterday) {
-            return false;
-          }
-          
-          return true;
-        })
-      );
-    };
-
-    // Run cleanup once on mount and then once per day
-    cleanupOldActivities();
-    const interval = setInterval(cleanupOldActivities, 86400000); // 24 hours
-    return () => clearInterval(interval);
-  }, []);
 
   // Check for notifications with reminder time
   useEffect(() => {

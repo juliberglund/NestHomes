@@ -17,10 +17,16 @@ const stub = `import * as React from 'react';
 import { View } from 'react-native';
 
 // Debug overlay disabled to avoid Metro codegen parse issues.
-// Render nothing to bypass native dependency.
-export default function DebuggingOverlay() {
-  return React.createElement(View, { style: { display: 'none' } });
-}
+// Render nothing to bypass native dependency while keeping ref support intact.
+const DebuggingOverlay = React.forwardRef(function DebuggingOverlay(props, ref) {
+  return React.createElement(View, {
+    ref,
+    style: { display: 'none' },
+    ...props,
+  });
+});
+
+export default DebuggingOverlay;
 `;
 
 try {

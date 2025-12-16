@@ -32,6 +32,7 @@ export function AddActivityDialog({ isOpen, users, onClose, onAdd }: AddActivity
 
   if (!isOpen) return null;
 
+  const hasUsers = users.length > 0;
   const resetForm = () => {
     setUserId('');
     setTitle('');
@@ -41,6 +42,7 @@ export function AddActivityDialog({ isOpen, users, onClose, onAdd }: AddActivity
     setInstructions('');
     setIsRecurring(true);
     setReminderMinutesBefore(15);
+    setShowUserPicker(false);
   };
 
   const toggleWeekday = (day: number) => {
@@ -132,19 +134,29 @@ export function AddActivityDialog({ isOpen, users, onClose, onAdd }: AddActivity
               <label className="block text-sm font-medium text-slate-700 mb-2">
                 Brukare <span className="text-red-500">*</span>
               </label>
-              <div className="relative">
+              <div className="relative overflow-visible">
                 <button
                   type="button"
-                  onClick={() => setShowUserPicker(!showUserPicker)}
-                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-base text-left flex items-center justify-between"
+                  onClick={() => hasUsers && setShowUserPicker(!showUserPicker)}
+                  disabled={!hasUsers}
+                  className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 text-base text-left flex items-center justify-between ${
+                    hasUsers
+                      ? 'border-slate-300 focus:ring-blue-500'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                  }`}
                 >
                   <span className={selectedUser ? 'text-slate-900' : 'text-slate-400'}>
                     {selectedUser ? `${selectedUser.initials} - ${selectedUser.fullName}` : 'Välj brukare...'}
                   </span>
                   <ChevronDown size={20} className="text-slate-600" />
                 </button>
-                {showUserPicker && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-300 rounded-lg shadow-lg max-h-48 overflow-y-auto z-10">
+                {!hasUsers && (
+                  <p className="text-sm text-amber-600 mt-2">
+                    Lägg till en brukare i Admin först.
+                  </p>
+                )}
+                {showUserPicker && hasUsers && (
+                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-300 rounded-lg shadow-lg max-h-60 overflow-y-auto z-20">
                     {users.map(user => (
                       <button
                         key={user.id}
