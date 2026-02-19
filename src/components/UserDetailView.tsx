@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Clock, Edit2, Trash2, AlertCircle, Pill, Calendar } from 'lucide-react';
 import { User, Activity, Theme } from '../App';
+import { Crud, PermissionMap, Role, Group } from '../permissions';
 import { EditActivityDialog } from './EditActivityDialog';
 import { EditUserDialog } from './EditUserDialog';
 
@@ -15,6 +16,10 @@ interface UserDetailViewProps {
   getActivityStatus: (activityId: string, date: string) => 'done' | 'not-done' | null;
   updateActivityStatus: (activityId: string, date: string, status: 'done' | 'not-done') => void;
   theme: Theme;
+  getPermissionsForUser: (userId: string) => PermissionMap;
+  getRolesForUser: (userId: string) => Role[];
+  roles: Role[];
+  groups: Group[];
 }
 
 const WEEKDAYS = [
@@ -39,13 +44,19 @@ export function UserDetailView({
   onBack, 
   onUpdateUser,
   onDeleteUser,
-  onUpdateActivity, 
+  onUpdateActivity,
   onDeleteActivity,
-  theme
+  theme,
+  getPermissionsForUser,
+  getRolesForUser,
+  roles,
+  groups
 }: UserDetailViewProps) {
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
   const [editingUser, setEditingUser] = useState(false);
   const currentTheme = THEME_COLORS[theme];
+  const permissions = getPermissionsForUser(user.id);
+  const userRoles = getRolesForUser(user.id);
 
   const getActivitiesForDay = (weekday: number) => {
     return activities
@@ -75,6 +86,30 @@ export function UserDetailView({
   };
 
   const oneTimeActivities = activities.filter(a => !a.isRecurring);
+
+  const renderPermissionsRow = (entity: keyof PermissionMap, label: string) => {
+    const flags = permissions[entity] || {};
+    const crudOrder: Crud[] = ['c', 'r', 'u', 'd'];
+    return (
+      <div className="flex items-center gap-2 text-xs">
+        <span className="w-20 font-semibold text-slate-600">{label}</span>
+        <div className="flex gap-1 flex-wrap">
+          {crudOrder.map(code => (
+            <span
+              key={code}
+              className={`px-2 py-1 rounded-md border text-[11px] ${
+                flags[code]
+                  ? 'bg-green-50 text-green-700 border-green-200'
+                  : 'bg-slate-100 text-slate-500 border-slate-200'
+              }`}
+            >
+              {code.toUpperCase()}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 pb-6 max-w-md mx-auto">
@@ -136,6 +171,28 @@ export function UserDetailView({
               </div>
             </div>
           )}
+
+          <div className="mt-2 space-y-2">
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Roller & behörighet</p>
+            <div className="flex flex-wrap gap-2">
+              {userRoles.length > 0 ? (
+                userRoles.map(role => (
+                  <span
+                    key={role.id}
+                    className="px-2 py-1 text-xs font-semibold rounded-full bg-slate-100 text-slate-800"
+                  >
+                    {role.name}
+                  </span>
+                ))
+              ) : (
+                <span className="text-sm text-slate-500">Ingen roll kopplad</span>
+              )}
+            </div>
+            <div className="space-y-1">
+              {renderPermissionsRow('user', 'User')}
+              {renderPermissionsRow('activity', 'Activity')}
+            </div>
+          </div>
 
           <button
             onClick={handleDeleteUser}
@@ -244,6 +301,8 @@ export function UserDetailView({
           onClose={() => setEditingUser(false)}
           onUpdate={onUpdateUser}
           onDelete={handleDeleteUser}
+          roles={roles}
+          groups={groups}
         />
       )}
 

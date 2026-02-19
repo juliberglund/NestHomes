@@ -1,11 +1,14 @@
 import { ChevronRight, AlertCircle, Pill } from 'lucide-react';
 import { User, Activity, Theme } from '../App';
+import { Crud, PermissionMap, Role } from '../permissions';
 
 interface UsersViewProps {
   users: User[];
   activities: Activity[];
   onUserClick: (userId: string) => void;
   theme: Theme;
+  getPermissionsForUser: (userId: string) => PermissionMap;
+  getRolesForUser: (userId: string) => Role[];
 }
 
 const THEME_COLORS = {
@@ -16,7 +19,7 @@ const THEME_COLORS = {
 
 const WEEKDAYS = ['Sön', 'Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör'];
 
-export function UsersView({ users, activities, onUserClick, theme }: UsersViewProps) {
+export function UsersView({ users, activities, onUserClick, theme, getPermissionsForUser, getRolesForUser }: UsersViewProps) {
   const currentTheme = THEME_COLORS[theme];
 
   const getUserActivities = (userId: string) => {
@@ -42,6 +45,30 @@ export function UsersView({ users, activities, onUserClick, theme }: UsersViewPr
     });
     
     return schedule;
+  };
+
+  const renderPermissionsRow = (permissions: PermissionMap, entity: keyof PermissionMap, label: string) => {
+    const flags = permissions[entity] || {};
+    const crudOrder: Crud[] = ['c', 'r', 'u', 'd'];
+    return (
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className="w-16 font-semibold text-slate-600">{label}</span>
+        <div className="flex gap-1">
+          {crudOrder.map(code => (
+            <span
+              key={code}
+              className={`px-2 py-1 rounded-md border ${
+                flags[code]
+                  ? 'bg-green-50 text-green-700 border-green-200'
+                  : 'bg-slate-100 text-slate-500 border-slate-200'
+              }`}
+            >
+              {code.toUpperCase()}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -70,6 +97,8 @@ export function UsersView({ users, activities, onUserClick, theme }: UsersViewPr
           users.map(user => {
             const userActivities = getUserActivities(user.id);
             const weekdaySchedule = getWeekdaySchedule(user.id);
+            const permissions = getPermissionsForUser(user.id);
+            const userRoles = getRolesForUser(user.id);
             
             return (
               <button
@@ -93,6 +122,16 @@ export function UsersView({ users, activities, onUserClick, theme }: UsersViewPr
                   <ChevronRight size={24} className="text-slate-400 flex-shrink-0" />
                 </div>
 
+                {userRoles.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {userRoles.map(role => (
+                      <span key={role.id} className="px-2 py-1 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-800">
+                        {role.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {user.allergies && (
                   <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-lg mb-2 text-sm">
                     <AlertCircle size={16} className="text-amber-500 flex-shrink-0" />
@@ -110,6 +149,11 @@ export function UsersView({ users, activities, onUserClick, theme }: UsersViewPr
                     </span>
                   </div>
                 )}
+
+                <div className="mt-2 space-y-1">
+                  {renderPermissionsRow(permissions, 'user', 'User')}
+                  {renderPermissionsRow(permissions, 'activity', 'Activity')}
+                </div>
 
                 {Object.keys(weekdaySchedule).length > 0 && (
                   <div className="mt-3 pt-3 border-t border-slate-100">

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { UserPlus, CalendarPlus, User as UserIcon, Mail, LogOut } from 'lucide-react';
 import { User, AuthUser, Theme } from '../App';
+import { Group, Role } from '../permissions';
 import { AddUserDialog } from './AddUserDialog';
 import { AddActivityDialog } from './AddActivityDialog';
 
@@ -12,6 +13,8 @@ interface AdminViewProps {
   authUser: AuthUser | null;
   onLogout: () => void;
   onThemeChange: (theme: Theme) => void;
+  roles: Role[];
+  groups: Group[];
 }
 
 const THEME_COLORS = {
@@ -20,7 +23,17 @@ const THEME_COLORS = {
   sunset: { primary: '#f59e0b', secondary: '#ef4444', light: '#fef3c7', name: 'Warm Sunset' }
 };
 
-export function AdminView({ users, onAddUser, onAddActivity, theme, authUser, onLogout, onThemeChange }: AdminViewProps) {
+export function AdminView({
+  users,
+  onAddUser,
+  onAddActivity,
+  theme,
+  authUser,
+  onLogout,
+  onThemeChange,
+  roles,
+  groups
+}: AdminViewProps) {
   const [showAddUser, setShowAddUser] = useState(false);
   const [showAddActivity, setShowAddActivity] = useState(false);
   const currentTheme = THEME_COLORS[theme];
@@ -176,6 +189,8 @@ export function AdminView({ users, onAddUser, onAddActivity, theme, authUser, on
         isOpen={showAddUser}
         onClose={() => setShowAddUser(false)}
         onAdd={onAddUser}
+        roles={roles}
+        groups={groups}
       />
 
       <AddActivityDialog

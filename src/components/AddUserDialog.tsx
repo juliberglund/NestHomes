@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { X, Info } from 'lucide-react';
 import { User } from '../App';
+import { Group, Role } from '../permissions';
 
 interface AddUserDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (user: User) => void;
+  roles: Role[];
+  groups: Group[];
 }
 
-export function AddUserDialog({ isOpen, onClose, onAdd }: AddUserDialogProps) {
+export function AddUserDialog({ isOpen, onClose, onAdd, roles, groups }: AddUserDialogProps) {
   const [initials, setInitials] = useState('');
   const [fullName, setFullName] = useState('');
   const [allergies, setAllergies] = useState('');
   const [medicationTimes, setMedicationTimes] = useState('');
+  const [roleIds, setRoleIds] = useState<string[]>([]);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
 
   if (!isOpen) return null;
 
@@ -21,6 +26,20 @@ export function AddUserDialog({ isOpen, onClose, onAdd }: AddUserDialogProps) {
     setFullName('');
     setAllergies('');
     setMedicationTimes('');
+    setRoleIds([]);
+    setGroupIds([]);
+  };
+
+  const toggleRole = (id: string) => {
+    setRoleIds(prev =>
+      prev.includes(id) ? prev.filter(r => r !== id) : [...prev, id]
+    );
+  };
+
+  const toggleGroup = (id: string) => {
+    setGroupIds(prev =>
+      prev.includes(id) ? prev.filter(g => g !== id) : [...prev, id]
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -46,7 +65,9 @@ export function AddUserDialog({ isOpen, onClose, onAdd }: AddUserDialogProps) {
       initials: initials.trim().toUpperCase(),
       fullName: fullName.trim(),
       allergies: allergies.trim() || undefined,
-      medicationTimes: medicationTimes.trim() || undefined
+      medicationTimes: medicationTimes.trim() || undefined,
+      roleIds,
+      groupIds
     };
 
     onAdd(newUser);
@@ -142,6 +163,68 @@ export function AddUserDialog({ isOpen, onClose, onAdd }: AddUserDialogProps) {
               <p className="text-sm text-blue-900">
                 <strong>Tips:</strong> Allergier och medicintider är valfria fält som kan hjälpa personalen att snabbt se viktig information om brukaren.
               </p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-sm font-semibold text-slate-700">
+                  Roller
+                </label>
+                <span className="text-xs text-slate-500">{roleIds.length} valda</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {roles.map(role => (
+                  <label
+                    key={role.id}
+                    className="flex items-center gap-3 p-3 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-400"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={roleIds.includes(role.id)}
+                      onChange={() => toggleRole(role.id)}
+                      className="w-4 h-4 text-blue-600 rounded border-slate-300"
+                    />
+                    <div className="flex-1">
+                      <p className="font-semibold text-slate-900">{role.name}</p>
+                      <p className="text-xs text-slate-500">ID: {role.id}</p>
+                    </div>
+                  </label>
+                ))}
+                {roles.length === 0 && (
+                  <p className="text-sm text-slate-500">Inga roller skapade i Firestore.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-sm font-semibold text-slate-700">
+                  Grupper (paket med roller)
+                </label>
+                <span className="text-xs text-slate-500">{groupIds.length} valda</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {groups.map(group => (
+                  <label
+                    key={group.id}
+                    className="flex items-center gap-3 p-3 border border-slate-200 rounded-xl cursor-pointer hover:border-blue-400"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={groupIds.includes(group.id)}
+                      onChange={() => toggleGroup(group.id)}
+                      className="w-4 h-4 text-blue-600 rounded border-slate-300"
+                    />
+                    <div className="flex-1">
+                      <p className="font-semibold text-slate-900">{group.name}</p>
+                      <p className="text-xs text-slate-500">ID: {group.id}</p>
+                    </div>
+                  </label>
+                ))}
+                {groups.length === 0 && (
+                  <p className="text-sm text-slate-500">Inga grupper skapade i Firestore.</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
